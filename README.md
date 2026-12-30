@@ -1,64 +1,31 @@
 # Digital Banking System with Real-Time Fraud Detection
 
-A distributed, event-driven microservices banking platform built with **Java**, **Spring Boot**, **Apache Kafka**, **Redis**, and **PostgreSQL**. The system handles secure account management, atomic fund transfers using the Saga pattern with automated compensation/refunds, Redis-backed OTP verification, and asynchronous real-time fraud detection.
+A microservices-based banking backend built with **Java**, **Spring Boot**, **Apache Kafka**, **Redis**, and **PostgreSQL**.
 
-## Architecture & Core Services
+## What I Implemented
 
-- **API Gateway / Edge Routing:** Centralized request routing, authentication forwarding, and rate limiting.
-- **Auth & Security Service:** JWT-based stateless authentication and role-based access control using **Spring Security**.
-- **Account Service:** Manages user bank accounts, balances, and account status (`ACTIVE`, `BLOCKED`).
-- **Transaction Service:** Orchestrates fund transfers, publishes transaction events to **Kafka**, communicates with the Account Service via **OpenFeign**, and handles Saga compensation rollbacks.
-- **Fraud Detection Service:** Consumes transaction events asynchronously, evaluates risk rules, triggers account-blocking events on suspicious activity, and emits clean/flagged verification results.
-- **Notification Service:** Sends OTP codes and transaction alerts triggered by domain events.
-
-## Key Engineering Highlights
-
-- **Saga Pattern & Compensation Flows:** Ensures eventual consistency across distributed services. If a debit succeeds and a downstream step fails or times out, the `TransactionService` automatically triggers a compensating refund.
-- **Redis-Backed OTP Verification:** Stores time-bound OTPs (`verification:otp:<key>`) with TTL expiration and null-safe validation before allowing high-value transfers.
-- **Event-Driven Fraud Detection:** Uses **Apache Kafka** topics to decouple core transfer execution from fraud analysis, preventing blocking latency on the main payment path.
-- **Clean Persistence Layer:** Built with **Spring Data JPA / Hibernate** and **PostgreSQL** with optimized JPQL queries and transactional integrity.
+- **Microservices Communication:** Connected `TransactionService` and `AccountService` using **OpenFeign** (`AccountServiceClient`) for inter-service calls.
+- **Saga Pattern & Compensation Refunds:** Implemented distributed transaction handling where failed or flagged transfers automatically trigger compensating refund flows.
+- **Redis-Backed OTP Verification:** Stored time-bound OTPs in Redis using `verification:otp:<key>` format with null-safe lookup and validation before approving transfers.
+- **Event-Driven Fraud Detection:** Used **Apache Kafka** (`KafkaTemplate`) to publish transaction events asynchronously, consume fraud analysis results, block accounts on fraudulent activity, and finalize valid transfers (`processCleanResult`).
+- **Security & Persistence:** Built with **Spring Security**, **Spring Data JPA / Hibernate**, and **PostgreSQL**.
 
 ## Tech Stack
 
-- **Backend:** Java, Spring Boot, Spring Security, Spring Data JPA, Hibernate, OpenFeign
+- **Language & Framework:** Java, Spring Boot, Spring Security, Spring Data JPA, Hibernate
+- **Inter-Service Communication:** OpenFeign
 - **Messaging & Caching:** Apache Kafka, Redis
 - **Database:** PostgreSQL
-- **Build & Tooling:** Maven, Docker, Git, Postman
 
 ## Transaction Flow
 
-1. Client initiates a transfer request with an authenticated JWT.
-2. `TransactionService` generates a Redis-backed OTP with TTL (`verification:otp:<id>`) for verification.
-3. Upon successful OTP verification, the debit is processed via `AccountServiceClient` (OpenFeign).
-4. Transaction event is published to **Apache Kafka** for asynchronous fraud analysis.
-5. **Fraud Detection Service** evaluates the transaction:
-   - **Clean:** Publishes `clean` result → `TransactionService` finalizes the transfer (`processCleanResult`).
-   - **Fraudulent:** Publishes `fraud` event → account is blocked and a compensating refund is executed if funds were debited.
+1. Transfer request is initiated and an OTP is stored in Redis (`verification:otp:<key>`).
+2. OTP is verified with null-safe Redis lookup before proceeding.
+3. Debit is executed via OpenFeign (`AccountServiceClient`).
+4. Transaction event is published to **Kafka** for fraud checking.
+5. Based on the Kafka result:
+   - **Clean:** Finalizes the transfer (`processCleanResult`).
+   - **Fraud:** Publishes account-blocking event and triggers a compensating refund if already debited.
 
-## Getting Started
-
-### Prerequisites
-- Java 17+
-- Maven 3.8+
-- PostgreSQL 15+
-- Redis 7+
-- Apache Kafka
-
-### Environment Variables
-Create an `.env` file or update `application.yml` in each service:
-
-```yaml
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/banking_db
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
-  data:
-    redis:
-      host: localhost
-      port: 6379
-  kafka:
-    bootstrap-servers: localhost:9092
-
-jwt:
-  secret: ${JWT_SECRET}
+## Author
+**Islavath Praveen Naik**
